@@ -165,12 +165,31 @@
     if (s.position !== 'fixed') return;
     var r = el.getBoundingClientRect();
     if (r.width * r.height < 0.5 * innerWidth * innerHeight) return;
+    // A layer that ignores clicks is decoration, such as falling snow. Backing it
+    // would cover the whole page, so hide it instead when it holds no text.
+    if (s.pointerEvents === 'none') {
+      if (!(el.textContent || '').trim()) el.style.setProperty('display', 'none', 'important');
+      return;
+    }
     var m = s.backgroundColor.match(/[\d.]+/g);
     var alpha = !m ? 0 : (m.length > 3 ? parseFloat(m[3]) : 1);
     if (alpha < 0.9) el.style.setProperty('background-color', '#0b0d10', 'important');
   }
+  // Site notices dismissed by pressing and holding can't be held with a remote
+  // press, so use the notice's Close button instead.
+  function closeHoldNotice(root) {
+    if (!isTop || !isSite(location.hostname.toLowerCase())) return;
+    var text = root.textContent || '';
+    if (text.length > 800 || !/press (and hold )?to confirm/i.test(text)) return;
+    var buttons = root.querySelectorAll ? root.querySelectorAll('button') : [];
+    for (var i = 0; i < buttons.length; i++) {
+      var label = (buttons[i].getAttribute('aria-label') || buttons[i].textContent || '').trim();
+      if (/^close$/i.test(label)) { buttons[i].click(); return; }
+    }
+  }
   function sweep(root) {
     if (root.nodeType !== 1) return;
+    closeHoldNotice(root);
     if (isOverlay(root)) { root.remove(); return; }
     if (lite) solidify(root);
     var kids = root.children || [];
