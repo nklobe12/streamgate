@@ -6,8 +6,8 @@ android {
         applicationId "com.klobe.streamgate"
         minSdk 26
         targetSdk 34
-        versionCode 14
-        versionName "4.1"
+        versionCode 15
+        versionName "4.2"
     }
     signingConfigs {
         // A fixed key lets new builds install over old ones without uninstalling.
@@ -21,6 +21,21 @@ android {
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.shared }
         debug { signingConfig signingConfigs.shared }
+    }
+    // tv: the Fire TV app. mobile: a phone and tablet app that installs beside it.
+    flavorDimensions "device"
+    productFlavors {
+        tv {
+            dimension "device"
+            resValue "bool", "is_tv", "true"
+            resValue "string", "app_name", "DankyPlus"
+        }
+        mobile {
+            dimension "device"
+            applicationIdSuffix ".mobile"
+            resValue "bool", "is_tv", "false"
+            resValue "string", "app_name", "DankyPlus Mobile"
+        }
     }
     lint { checkReleaseBuilds false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

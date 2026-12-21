@@ -53,6 +53,8 @@ public class FuluActivity extends Activity {
     private String HOME = "https://cinejoy.pk/";
     private String[] sites = {"cinejoy.pk", "cinejoy.to"};
     private String prefsName = "cineshield";
+    /** False in the phone build: touch drives the site and its own player. */
+    private boolean tv;
     private static final long CURSOR_HIDE_MS = 4000;
 
     private final AdBlocker blocker = new AdBlocker();
@@ -74,6 +76,8 @@ public class FuluActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        tv = getResources().getBoolean(com.klobe.streamgate.R.bool.is_tv);
+        if (tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (SITE_STREAMGATE.equals(getIntent().getStringExtra(EXTRA_SITE))) {
             HOME = "https://sportontv.click/";
@@ -124,7 +128,7 @@ public class FuluActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setTextZoom(115);
+        s.setTextZoom(tv ? 115 : 100);
         s.setUserAgentString(s.getUserAgentString().replace("; wv", "")
                 .replaceAll("Version/[0-9.]+ ", ""));
 
@@ -316,6 +320,7 @@ public class FuluActivity extends Activity {
             fullscreenView = view;
             fullscreenCallback = callback;
             web.setVisibility(View.GONE);
+            if (!tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             root.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
         }
 
@@ -326,6 +331,7 @@ public class FuluActivity extends Activity {
             fullscreenView = null;
             fullscreenCallback = null;
             web.setVisibility(View.VISIBLE);
+            if (!tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             web.requestFocus();
         }
 
@@ -339,12 +345,14 @@ public class FuluActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public void state(String json) {
+            // On a phone the site's own player controls are used, by touch.
+            if (!tv) return;
             ui.post(() -> player.onState(json));
         }
 
         @JavascriptInterface
         public boolean lite() {
-            return prefs.getBoolean("lite", true);
+            return prefs.getBoolean("lite", tv);
         }
     }
 
@@ -384,7 +392,7 @@ public class FuluActivity extends Activity {
     }
 
     private void openAppSettings() {
-        boolean lite = prefs.getBoolean("lite", true);
+        boolean lite = prefs.getBoolean("lite", tv);
         TvMenu.show(root, "Settings", java.util.Arrays.asList(
                 new TvMenu.Item("Home", () -> web.loadUrl(HOME)),
                 new TvMenu.Item("Reload page", web::reload),

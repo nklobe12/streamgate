@@ -3,6 +3,8 @@ package com.klobe.streamgate;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -25,10 +27,26 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        if (getResources().getBoolean(R.bool.is_tv)) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
+        build();
+    }
+
+    /** Rotating a phone doesn't restart this screen, so lay it out again. */
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        build();
+    }
+
+    private void build() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = Math.round(dm.widthPixels * 0.39f);
+        // Side by side when the screen is wide, stacked when it is tall.
+        boolean tall = dm.heightPixels > dm.widthPixels;
+        int width = Math.round(dm.widthPixels * (tall ? 0.82f : 0.39f));
         int height = width * 9 / 16;
-        int gap = Math.round(dm.widthPixels * 0.04f);
+        int gap = Math.round(Math.min(dm.widthPixels, dm.heightPixels) * 0.05f);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -44,11 +62,13 @@ public class LauncherActivity extends Activity {
         page.addView(title);
 
         LinearLayout row = new LinearLayout(this);
+        row.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
         FrameLayout fulu = tile(R.drawable.logo_fulu, "Fulu", FuluActivity.SITE_FULU, width, height);
         FrameLayout gate = tile(R.drawable.logo_streamgate, "StreamGate", FuluActivity.SITE_STREAMGATE, width, height);
         LinearLayout.LayoutParams gapped = new LinearLayout.LayoutParams(width, height);
-        gapped.setMarginEnd(gap);
+        if (tall) gapped.bottomMargin = gap;
+        else gapped.setMarginEnd(gap);
         row.addView(fulu, gapped);
         row.addView(gate, new LinearLayout.LayoutParams(width, height));
         page.addView(row);
