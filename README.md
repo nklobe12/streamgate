@@ -1,6 +1,6 @@
 # DankyPlus
 
-A Fire TV app that opens to a menu of two ad-free apps. Fulu is the former CineShield and shows catflix.mov.
+A Fire TV app that opens to a menu of two ad-free apps. Fulu is the former CineShield and shows chillnight.cc.
 
 Build: every push to `main` publishes `StreamGate.apk` (Fire TV) and `DankyPlus-Mobile.apk` (phones) to the `latest` GitHub release.
 
