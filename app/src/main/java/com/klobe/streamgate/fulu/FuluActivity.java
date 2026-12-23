@@ -50,8 +50,8 @@ public class FuluActivity extends Activity {
     public static final String SITE_FULU = "fulu";
     public static final String SITE_STREAMGATE = "streamgate";
 
-    private String HOME = "https://cinejoy.pk/";
-    private String[] sites = {"cinejoy.pk", "cinejoy.to"};
+    private String HOME = "https://cinelite.st/";
+    private String[] sites = {"cinelite.st", "cinelite.xyz"};
     private String prefsName = "cineshield";
     /** False in the phone build: touch drives the site and its own player. */
     private boolean tv;
