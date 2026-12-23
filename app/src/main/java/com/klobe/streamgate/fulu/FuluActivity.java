@@ -78,7 +78,7 @@ public class FuluActivity extends Activity {
         super.onCreate(state);
         tv = getResources().getBoolean(com.klobe.streamgate.R.bool.is_tv);
         if (tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (tv) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (SITE_STREAMGATE.equals(getIntent().getStringExtra(EXTRA_SITE))) {
             HOME = "https://sportontv.click/";
             sites = new String[] {"sportontv.click"};
@@ -218,7 +218,7 @@ public class FuluActivity extends Activity {
 
         @Override
         public void onPageFinished(WebView view, String url) {
-            ui.postDelayed(() -> web.evaluateJavascript("window.__cs&&__cs.init()", null), 800);
+            if (tv) ui.postDelayed(() -> web.evaluateJavascript("window.__cs&&__cs.init()", null), 800);
         }
 
         @Override
@@ -320,7 +320,10 @@ public class FuluActivity extends Activity {
             fullscreenView = view;
             fullscreenCallback = callback;
             web.setVisibility(View.GONE);
-            if (!tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            if (!tv) {
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                immersive(true);
+            }
             root.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
         }
 
@@ -331,7 +334,10 @@ public class FuluActivity extends Activity {
             fullscreenView = null;
             fullscreenCallback = null;
             web.setVisibility(View.VISIBLE);
-            if (!tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            if (!tv) {
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                immersive(false);
+            }
             web.requestFocus();
         }
 
@@ -345,8 +351,13 @@ public class FuluActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public void state(String json) {
-            // On a phone the site's own player controls are used, by touch.
-            if (!tv) return;
+            // On a phone the site's own player controls are used, by touch, and the
+            // report only keeps the screen awake while something plays.
+            if (!tv) {
+                boolean playing = json.contains("\"playing\":true");
+                ui.post(() -> keepAwake(playing));
+                return;
+            }
             ui.post(() -> player.onState(json));
         }
 
@@ -393,7 +404,7 @@ public class FuluActivity extends Activity {
 
     private void openAppSettings() {
         boolean lite = prefs.getBoolean("lite", tv);
-        TvMenu.show(root, "Settings", java.util.Arrays.asList(
+        java.util.List<TvMenu.Item> items = new java.util.ArrayList<>(java.util.Arrays.asList(
                 new TvMenu.Item("Home", () -> web.loadUrl(HOME)),
                 new TvMenu.Item("Reload page", web::reload),
                 new TvMenu.Item("Simple menus: " + (lite ? "On" : "Off"), () -> {
@@ -407,6 +418,40 @@ public class FuluActivity extends Activity {
                     web.loadUrl(HOME);
                 }),
                 new TvMenu.Item("Back to menu", this::finish)));
+        // On a phone this sheet is reached with Back, so leaving comes first.
+        if (!tv) items.add(0, items.remove(items.size() - 1));
+        TvMenu.show(root, "Settings", items);
+    }
+
+    private void keepAwake(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void immersive(boolean on) {
+        getWindow().getDecorView().setSystemUiVisibility(on
+                ? View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                : View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    /** On a phone, leaving the app during a full-screen video keeps it playing in a small window. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (tv || fullscreenView == null) return;
+        try {
+            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(16, 9)).build());
+        } catch (IllegalStateException | IllegalArgumentException ignored) {
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration config) {
+        super.onPictureInPictureModeChanged(inPip, config);
+        if (inPip) TvMenu.close(root);
     }
 
     /** Reaches the player even inside a cross-origin frame. See guard.js. */
@@ -421,6 +466,8 @@ public class FuluActivity extends Activity {
             if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
         } else if (web.canGoBack()) {
             web.goBack();
+        } else if (!tv) {
+            openAppSettings();
         } else if (SystemClock.uptimeMillis() - lastBackAt < 2500) {
             finish();
         } else {
@@ -434,6 +481,17 @@ public class FuluActivity extends Activity {
         if (TvMenu.isOpen(root)) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
                 if (e.getAction() == KeyEvent.ACTION_UP) TvMenu.close(root);
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+        if (!tv) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (e.getAction() == KeyEvent.ACTION_UP) onBack();
+                return true;
+            }
+            if (e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+                if (e.getAction() == KeyEvent.ACTION_UP) openAppSettings();
                 return true;
             }
             return super.dispatchKeyEvent(e);
@@ -488,7 +546,18 @@ public class FuluActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        web.onPause();
+        if (!isInPictureInPictureMode()) web.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Closing the small video window stops the activity; stop the sound with it.
+        if (!tv) {
+            sendPlayerCommand("pause", 0);
+            web.onPause();
+            keepAwake(false);
+        }
     }
 
     @Override

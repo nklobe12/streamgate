@@ -77,7 +77,9 @@ final class TvMenu {
             if (first == null) first = row;
         }
         scroll.addView(list);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(c, 380), -1, Gravity.END);
+        // Never wider than most of a phone screen.
+        int width = Math.min(dp(c, 380), Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.85f));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(width, -1, Gravity.END);
         root.addView(scroll, lp);
         if (first != null) first.requestFocus();
     }
