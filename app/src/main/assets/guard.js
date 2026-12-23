@@ -191,6 +191,7 @@
   // can't see. Remove any floating box or dialog that advertises a VPN, plus the
   // dimmed layer behind it, and let the page scroll again.
   var PROMO = /\bvpns?\b/i;
+  var CTA = /\b(activate|connect|get|install|download|enable|turn on|use)\s+(a\s+|your\s+)?vpn\b/i;
   function isFloating(n) {
     var s = getComputedStyle(n);
     if (s.position === 'fixed' || s.position === 'sticky') return true;
@@ -208,6 +209,14 @@
       var box = null;
       for (var n = el; n && n !== document.body; n = n.parentElement) {
         if (isFloating(n)) box = n;
+      }
+      // An ad card in the page itself: start from its VPN button or link and
+      // take the largest block around it that is still only the ad.
+      if (!box && CTA.test(el.textContent || '')) {
+        for (var m = el; m && m !== document.body; m = m.parentElement) {
+          if ((m.textContent || '').length > 700) break;
+          box = m;
+        }
       }
       // Only a box, never a large part of the page.
       if (!box || !box.isConnected || (box.textContent || '').length > 1500) return;
@@ -227,6 +236,10 @@
     });
   }
   if (isTop) setInterval(removePromos, 1000);
+  else setInterval(function () {
+    var text = document.body ? document.body.innerText || '' : '';
+    if (text.length < 1500 && CTA.test(text)) window.parent.postMessage({ cineshield: 'promo-frame' }, '*');
+  }, 1000);
 
   function sweep(root) {
     if (root.nodeType !== 1) return;
@@ -371,6 +384,22 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || !d.cineshield) return;
+    if (d.cineshield === 'promo-frame') {
+      var all = document.getElementsByTagName('iframe');
+      for (var a = 0; a < all.length; a++) {
+        if (all[a].contentWindow !== e.source) continue;
+        // Take the frame's wrapper too, so no empty band or close button is left.
+        var cut = all[a];
+        for (var w = cut.parentElement; w && w !== document.body; w = w.parentElement) {
+          if ((w.textContent || '').trim().length > 40 || w.querySelector('video')) break;
+          if (w.getElementsByTagName('iframe').length > 1) break;
+          cut = w;
+        }
+        cut.remove();
+        if (!isTop) window.parent.postMessage({ cineshield: 'promo-frame' }, '*');
+      }
+      return;
+    }
     if (d.cineshield === 'fill-frame') {
       var frames = document.getElementsByTagName('iframe');
       for (var f = 0; f < frames.length; f++) {
