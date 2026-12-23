@@ -6,8 +6,8 @@ android {
         applicationId "com.klobe.streamgate"
         minSdk 26
         targetSdk 34
-        versionCode 22
-        versionName "4.9"
+        versionCode 23
+        versionName "4.10"
     }
     signingConfigs {
         // A fixed key lets new builds install over old ones without uninstalling.
