@@ -187,6 +187,47 @@
       if (/^close$/i.test(label)) { buttons[i].click(); return; }
     }
   }
+  // Sites push VPN offers in boxes drawn inside the page, which the popup rules
+  // can't see. Remove any floating box or dialog that advertises a VPN, plus the
+  // dimmed layer behind it, and let the page scroll again.
+  var PROMO = /\bvpns?\b/i;
+  function isFloating(n) {
+    var s = getComputedStyle(n);
+    if (s.position === 'fixed' || s.position === 'sticky') return true;
+    if (n.getAttribute('role') === 'dialog' || n.getAttribute('aria-modal') === 'true') return true;
+    return n.tagName === 'DIALOG' || /(^|[-_ ])(modal|popup|pop-up|overlay|dialog|lightbox)([-_ ]|$)/i.test(String(n.className));
+  }
+  function removePromos() {
+    if (!document.body) return;
+    var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), hits = [];
+    while (walk.nextNode()) {
+      if (PROMO.test(walk.currentNode.nodeValue)) hits.push(walk.currentNode.parentElement);
+    }
+    var removed = false;
+    hits.forEach(function (el) {
+      var box = null;
+      for (var n = el; n && n !== document.body; n = n.parentElement) {
+        if (isFloating(n)) box = n;
+      }
+      // Only a box, never a large part of the page.
+      if (!box || !box.isConnected || (box.textContent || '').length > 1500) return;
+      box.remove();
+      removed = true;
+    });
+    if (!removed) return;
+    var all = document.body.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i], s = getComputedStyle(n);
+      if (s.position !== 'fixed' || (n.textContent || '').trim()) continue;
+      var r = n.getBoundingClientRect();
+      if (r.width * r.height >= 0.5 * innerWidth * innerHeight && s.pointerEvents !== 'none') n.remove();
+    }
+    [document.documentElement, document.body].forEach(function (n) {
+      if (getComputedStyle(n).overflowY === 'hidden') n.style.setProperty('overflow', 'auto', 'important');
+    });
+  }
+  if (isTop) setInterval(removePromos, 1000);
+
   function sweep(root) {
     if (root.nodeType !== 1) return;
     closeHoldNotice(root);
